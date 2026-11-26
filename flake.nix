@@ -20,7 +20,7 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     emerge-src = {
-      url = "github:FennisRobert/EMerge/v2.8.9";
+      url = "github:FennisRobert/EMerge/v3.0.10";
       flake = false;
     };
     suitesparse-src = {

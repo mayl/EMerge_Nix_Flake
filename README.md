@@ -1,8 +1,10 @@
 # EMerge Nix Flake
 
 Nix flake packaging the [EMerge](https://github.com/FennisRobert/EMerge) Python EM simulation
-library. Pardiso and SuperLU work out of the box; UMFPACK requires the custom SuiteSparse build
-this flake provides.
+library (currently v3.0.10). Pardiso (MKL), SuperLU and SPARTA (x86_64/aarch64 Linux, macOS) work
+out of the box; UMFPACK uses the custom SuiteSparse build this flake provides; CORVID and cuDSS
+are opt-in via `emerge.extras`. EMerge 3.x compiles its Rust kernels (`emr`) with maturin, so the
+first build needs a Rust toolchain (pulled in automatically).
 
 ## Quick start — project template
 
@@ -76,6 +78,42 @@ nix run -- my_sim.py
 ## Configuration options
 
 All options live under `emerge.*` in `perSystem`.
+
+### `emerge.extras` — EMerge optional extras
+
+Selects EMerge's own optional-dependency groups (read from its `pyproject.toml`, so the
+allowed values track the pinned version). Default `[ "umfpack" ]`.
+
+| Extra | Adds |
+|-------|------|
+| `umfpack` | scikit-umfpack linked against this flake's SuiteSparse |
+| `corvid` | CORVID iterative solver (lower memory than a direct solve) |
+| `cudss` / `cudss12` | NVIDIA cuDSS GPU solver (Linux; needs the NVIDIA driver's `libcuda` at runtime) |
+| `cad` | pygerber + emcad (Gerber / CAD import) |
+| `dxf` | ezdxf (DXF import) |
+| `spyder` | trame-pyvista, nest_asyncio2, ipywidgets (in-IDE plotting) |
+
+```nix
+emerge.extras = [ "umfpack" "corvid" "cad" ];
+```
+
+Solvers EMerge can use but whose packages are not in its lockfile — CHOLMOD (scikit-sparse),
+MUMPS (`mumps_emerge`), RSLAB — can be added with `pythonOverlay` + `extraDeps`. AASDS is
+installed automatically on macOS only.
+
+### `emerge.environment` — environment variables
+
+Exported in the devshell and by both `run-emerge-*` wrappers. Useful EMerge variables:
+`EMERGE_STD_LOGLEVEL` / `EMERGE_FILE_LOGLEVEL` (`TRACE` … `CRITICAL`), `EMERGE_DISABLE_SPARTA`
+(`1` to skip the SPARTA solver), `EMERGE_BASE_PATH`, and thread counts such as
+`MKL_NUM_THREADS` / `OMP_NUM_THREADS` (EMerge only sets defaults for these).
+
+```nix
+emerge.environment = {
+  EMERGE_STD_LOGLEVEL = "DEBUG";
+  MKL_NUM_THREADS = "8";
+};
+```
 
 ### `emerge.extraDeps` — include more Python packages in the venv
 

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What This Is
 
-A Nix flake packaging the [EMerge](https://github.com/FennisRobert/EMerge) Python EM simulation library. Supported solvers: UMFPACK (custom-built SuiteSparse derivation) and Pardiso (Intel MKL from the Intel oneAPI wheel stack bundled in the venv; `EMERGE_PARDISO_PATH` is pre-set to the env's `libmkl_rt.so.N`, resolved at build time).
+A Nix flake packaging the [EMerge](https://github.com/FennisRobert/EMerge) Python EM simulation library. Pinned to EMerge v3.0.10 (maturin build; the Rust `emr/` crate is vendored from `emr/Cargo.lock` via `rustPlatform.importCargoLock` in the `emerge` overlay). Supported solvers: SPARTA (wheel, default dep), CORVID / cuDSS (opt-in via `emerge.extras`), UMFPACK (custom-built SuiteSparse derivation) and Pardiso (Intel MKL from the Intel oneAPI wheel stack bundled in the venv; `EMERGE_PARDISO_PATH` is pre-set to the env's `libmkl_rt.so.N`, resolved at build time).
 
 ## Common Commands
 
@@ -19,14 +19,14 @@ nix flake update     # Update all flake inputs
 
 Run a demo after entering the devshell:
 ```bash
-python EMerge_2_0_Example_Pack/examples/demo0_parallel_plate.py  # ~1 min due to numba JIT
+python EMerge_2_0_Example_Pack/examples/demo0_parallel_plate.py
 ```
 
 ## Architecture
 
 Two source files define everything:
 
-- **`flake.nix`** — builds the Python package set using `uv2nix` against EMerge's `uv.lock`, applies overlays for `scikit-umfpack` (compiled against our SuiteSparse) and the Intel oneAPI wheel stack (GPU adapters don't need patching). The `emerge-env` output is a virtualenv with the `umfpack` optional extra included.
+- **`flake.nix`** — builds the Python package set using `uv2nix` against EMerge's `uv.lock`, applies overlays for `scikit-umfpack` (compiled against our SuiteSparse) and the Intel oneAPI wheel stack (GPU adapters don't need patching). The `emerge-env` output is a virtualenv with the extras in `emerge.extras` (default `[ "umfpack" ]`; the allowed values are read from EMerge's pyproject.toml). `emerge.environment` adds env vars to the shell and runners.
 - **`suitesparse.nix`** — builds SuiteSparse 7.12.2 from source using CMake, enabling only the UMFPACK subset (suitesparse_config, amd, camd, colamd, ccolamd, cholmod, umfpack).
 
 ## Critical: nixpkgs openblas ILP64 Hack

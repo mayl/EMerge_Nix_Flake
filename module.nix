@@ -36,6 +36,10 @@ in
 
       python = cfg.python;
 
+      emergeExtras = lib.attrNames (
+        (lib.importTOML "${emerge-inputs.emerge-src}/pyproject.toml").project.optional-dependencies
+      );
+
       pythonBase = pkgs.callPackage emerge-inputs.pyproject-nix.build.packages {
         inherit python;
       };
@@ -49,6 +53,21 @@ in
           emerge-inputs.pyproject-build-systems.overlays.default
           workspaceOverlay
           (final: prev: {
+            # EMerge 3.x builds with maturin: the EMR Rust kernels (emr/) become the
+            # emr._emr extension module. Give maturin a toolchain and the crates vendored
+            # from emr/Cargo.lock (the build sandbox has no network).
+            emerge = prev.emerge.overrideAttrs (old: {
+              cargoDeps = pkgs.rustPlatform.importCargoLock {
+                lockFile = "${emerge-inputs.emerge-src}/emr/Cargo.lock";
+              };
+              cargoRoot = "emr";
+              nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [
+                pkgs.rustPlatform.cargoSetupHook
+                pkgs.cargo
+                pkgs.rustc
+              ];
+            });
+
             # scikit-umfpack: sdist-only; compiled against our SuiteSparse build
             # (UMFPACK headers + libumfpack.so).  meson-python is the build
             # backend but isn't declared in its manifest, so we supply it along
@@ -101,7 +120,7 @@ in
       # Runtime venv (run-emerge-simulation, run-emerge-headless) and the dev shell's venv:
       # the same package set, the dev one adds cfg.devDeps. Without devDeps they are the
       # same derivation.
-      runtimeDeps = workspace.deps.default // { emerge = [ "umfpack" ]; } // cfg.extraDeps;
+      runtimeDeps = workspace.deps.default // { emerge = cfg.extras; } // cfg.extraDeps;
       emerge-env = pythonSet.mkVirtualEnv "emerge-env" runtimeDeps;
       emerge-dev-env =
         if cfg.devDeps == { } then
@@ -189,6 +208,38 @@ in
           default = _: _: { };
           description = "pyproject-nix overlay to extend the Python package set";
         };
+        extras = lib.mkOption {
+          # EMerge's [project.optional-dependencies], read from its pyproject.toml so a
+          # version bump that adds or drops an extra is reflected here.
+          type = lib.types.listOf (lib.types.enum emergeExtras);
+          default = [ "umfpack" ];
+          example = [
+            "umfpack"
+            "corvid"
+            "cad"
+          ];
+          description = ''
+            EMerge optional extras to install into emerge-env. Available:
+            ${lib.concatStringsSep ", " emergeExtras}.
+            umfpack links scikit-umfpack against the flake's SuiteSparse; corvid adds
+            the CORVID iterative solver; cudss/cudss12 the NVIDIA cuDSS GPU solver (Linux,
+            needs a CUDA driver at runtime); cad adds pygerber + emcad; dxf adds ezdxf;
+            spyder adds trame-pyvista, nest_asyncio2 and ipywidgets for in-IDE plotting.
+          '';
+        };
+        environment = lib.mkOption {
+          type = lib.types.attrsOf lib.types.str;
+          default = { };
+          example = {
+            EMERGE_STD_LOGLEVEL = "DEBUG";
+            EMERGE_DISABLE_SPARTA = "1";
+          };
+          description = ''
+            Extra environment variables exported in the dev shell and by the
+            run-emerge-* wrappers, e.g. EMERGE_STD_LOGLEVEL / EMERGE_FILE_LOGLEVEL
+            (TRACE…CRITICAL), EMERGE_DISABLE_SPARTA, EMERGE_BASE_PATH.
+          '';
+        };
         extraDeps = lib.mkOption {
           type = lib.types.attrsOf (lib.types.listOf lib.types.str);
           default = { };
@@ -248,7 +299,8 @@ in
               QT_QPA_PLATFORM_PLUGIN_PATH = qtPluginPath;
               PYTHONPATH = pythonPath;
               EMERGE_PARDISO_PATH = pardissoPath;
-            };
+            }
+            // cfg.environment;
             text = ''
               exec ${emerge-env}/bin/python "$@"
             '';
@@ -261,7 +313,8 @@ in
             runtimeEnv = {
               LD_LIBRARY_PATH = headlessLibraryPath;
               EMERGE_PARDISO_PATH = pardissoPath;
-            };
+            }
+            // cfg.environment;
             text = ''
               exec ${emerge-env}/bin/python "$@"
             '';
@@ -286,7 +339,11 @@ in
             export PYTHONPATH="${pythonPath}:$PYTHONPATH"
             export EMERGE_PARDISO_PATH="${pardissoPath}"
             export EMERGE_ENV="${emerge-env}"
-          '';
+            ${
+              lib.concatStrings (
+                lib.mapAttrsToList (n: v: "export ${n}=${lib.escapeShellArg v}\n") cfg.environment
+              )
+            }          '';
         };
       };
     }
