@@ -25,7 +25,8 @@ mm = 0.001
 
 # Then we create our simulation object
 model = em.Simulation('ParallelPlates')
-model.set_solver(em.solvers.UMFPACK)
+# EMerge picks the solver itself: SPARTA for direct solves (SuperLU for tiny models like this one),
+# CORVID for iterative ones. To force one: model.set_solver(em.solvers.Sparta) / em.solvers.Corvid.
 
 # Parallel plate transmision lines are infinitely big. To model a finite volume we have to use the appropriate boundary conditions
 # We will simulate a wave at 10GHz so we dimension it appropriately as a box of 20mm wide, 20mm deep and 50mm long.

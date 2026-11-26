@@ -212,7 +212,13 @@ in
           # EMerge's [project.optional-dependencies], read from its pyproject.toml so a
           # version bump that adds or drops an extra is reflected here.
           type = lib.types.listOf (lib.types.enum emergeExtras);
-          default = [ "umfpack" ];
+          # SPARTA (the solver upstream recommends) is a core dependency; CORVID is
+          # EMerge's iterative solver. EMerge picks between them (and falls back to
+          # Pardiso/UMFPACK/SuperLU) on its own.
+          default = [
+            "umfpack"
+            "corvid"
+          ];
           example = [
             "umfpack"
             "corvid"

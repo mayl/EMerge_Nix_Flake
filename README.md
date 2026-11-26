@@ -2,8 +2,10 @@
 
 Nix flake packaging the [EMerge](https://github.com/FennisRobert/EMerge) Python EM simulation
 library (currently v3.0.10). Pardiso (MKL), SuperLU and SPARTA (x86_64/aarch64 Linux, macOS) work
-out of the box; UMFPACK uses the custom SuiteSparse build this flake provides; CORVID and cuDSS
-are opt-in via `emerge.extras`. EMerge 3.x compiles its Rust kernels (`emr`) with maturin, so the
+out of the box; UMFPACK uses the custom SuiteSparse build this flake provides; CORVID (EMerge's iterative
+solver) is installed by default; cuDSS is opt-in via `emerge.extras`. As upstream, EMerge picks
+the solver itself (SPARTA for direct solves above ~10k unknowns, CORVID for iterative ones) unless
+a script calls `model.set_solver(...)`. EMerge 3.x compiles its Rust kernels (`emr`) with maturin, so the
 first build needs a Rust toolchain (pulled in automatically).
 
 ## Quick start — project template
@@ -24,7 +26,7 @@ After importing the module, every system in `perSystem` exposes:
 | Output | Description |
 |--------|-------------|
 | `packages.emerge` | The EMerge Python package (wheel) |
-| `packages.emerge-env` | Virtualenv with EMerge + all deps + UMFPACK extra (+ `emerge.extraDeps`) |
+| `packages.emerge-env` | Virtualenv with EMerge + all deps + the `emerge.extras` (default UMFPACK + CORVID) (+ `emerge.extraDeps`) |
 | `packages.emerge-dev-env` | `emerge-env` + `emerge.devDeps`, from the same package set (the devshell's venv; the same derivation when `devDeps` is empty) |
 | `packages.run-emerge-simulation` | Shell wrapper — runs a `.py` file inside the venv with all required env vars set (incl. Qt/PyQt5 for the viewer) |
 | `packages.run-emerge-headless` | The same without Qt/PyQt5 (batch jobs, CI, cloud images): `emerge-env`, the OpenGL/X11 libs gmsh links, SuiteSparse, MKL |
@@ -82,7 +84,8 @@ All options live under `emerge.*` in `perSystem`.
 ### `emerge.extras` — EMerge optional extras
 
 Selects EMerge's own optional-dependency groups (read from its `pyproject.toml`, so the
-allowed values track the pinned version). Default `[ "umfpack" ]`.
+allowed values track the pinned version). Default `[ "umfpack" "corvid" ]`; setting the option
+replaces the default, so keep `corvid` in your list if you want it.
 
 | Extra | Adds |
 |-------|------|
